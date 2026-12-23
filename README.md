@@ -65,7 +65,7 @@
 
 ### 🐦 X 帖子获取 · [x-post-fetch](skills/x-post-fetch/)
 
-29. **想看 X 上某个话题在聊啥** → ① 设 `TWITTERAPI_IO_KEY` ② `search "关键词"` ③ 输出统一字段：正文/作者/点赞/转发
+29. **想看 X 上某个话题在聊啥** → ① 设 `SORSA_API_KEY`（原配置使用 `TWITTERAPI_IO_KEY`） ② `search "关键词"` ③ 输出统一字段：正文/作者/点赞/转发
 30. **看到一条帖子想看评论区** → ① `replies <帖子ID或链接>` ② ID 和链接都认 ③ `--limit` 控制条数
 31. **免费额度别浪费** → ① 注意有效期（一般 30 天） ② 控制频率，免费 tier QPS 很低 ③ 先小批量试通再批量跑
 
@@ -132,7 +132,7 @@
 | [volcengine-ark](skills/volcengine-ark/) | 火山引擎方舟：豆包等模型的统一 API（需先建推理接入点） | `bin/ark` |
 | [zhizengzeng](skills/zhizengzeng/) | 智增增 API：SystemOne / Jev 系列模型 | curl 示例 |
 | [tencent-map](skills/tencent-map/) | 腾讯位置服务 WebService：中国大陆地址解析、POI 搜索、距离矩阵、驾车路线 | `bin/tencent-map` |
-| [x-post-fetch](skills/x-post-fetch/) | X（Twitter）帖子获取：关键词搜索/单帖/评论，官方代理 API | `bin/x_fetch.py` |
+| [x-post-fetch](skills/x-post-fetch/) | X（Twitter）帖子获取：关键词搜索/单帖/评论，第三方 API | `bin/x_fetch.py` |
 | [github-gitdb-push](skills/github-gitdb-push/) | GitHub 推送：走 Git Database API，直调接口完成推送 | `bin/gitdb_push.py` |
 | [life-decision-guide](skills/life-decision-guide/) | 人生决策：按《高性价比人生指南》（CC BY 4.0）正文作答 | — |
 | [moments-display](skills/moments-display/) | 朋友圈展示面：配文 7 法则、选图 9 规则、运营原则 | — |
