@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""X 帖子获取：TwitterAPI.io 通道最小客户端（搜索 / 单帖 / 评论）。
-
-Auth: export TWITTERAPI_IO_KEY="your-key"
-Docs: https://twitterapi.io
-"""
+"""X 帖子获取：设置 SORSA_API_KEY 使用 Sorsa，否则使用 TWITTERAPI_IO_KEY。"""
 from __future__ import annotations
 
 import argparse
@@ -15,39 +11,49 @@ import urllib.request
 import urllib.error
 
 BASE = "https://api.twitterapi.io"
+SORSA_KEY = os.environ.get("SORSA_API_KEY", "").strip()
+PROVIDER = "sorsa" if SORSA_KEY else "twitterapi.io"
 
 
 def _key() -> str:
     k = os.environ.get("TWITTERAPI_IO_KEY", "").strip()
     if not k:
-        raise SystemExit("TWITTERAPI_IO_KEY is not set.")
+        raise SystemExit("Set SORSA_API_KEY or TWITTERAPI_IO_KEY.")
     return k
 
 
-def _get(path: str, params: dict) -> dict:
-    url = f"{BASE}{path}?{urllib.parse.urlencode(params)}"
-    req = urllib.request.Request(url, method="GET")
-    req.add_header("X-API-Key", _key())
+def _fetch(path: str, params: dict, sorsa_path: str, payload: dict) -> dict:
+    if SORSA_KEY:
+        req = urllib.request.Request(
+            f"https://api.sorsa.io/v3/{sorsa_path}",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        req.add_unredirected_header("ApiKey", SORSA_KEY)
+    else:
+        url = f"{BASE}{path}?{urllib.parse.urlencode(params)}"
+        req = urllib.request.Request(url, method="GET")
+        req.add_unredirected_header("X-API-Key", _key())
     req.add_header("Accept", "application/json")
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", errors="replace")[:300]
-        raise SystemExit(f"HTTP {e.code}: {body}")
+        raise SystemExit(f"{PROVIDER} HTTP {e.code}")
 
 
 def _norm(t: dict) -> dict:
-    a = t.get("author") or {}
+    a = t.get("user" if SORSA_KEY else "author") or {}
     return {
         "id": str(t.get("id")),
-        "text": t.get("text"),
-        "user": a.get("name"),
-        "screen_name": a.get("userName"),
-        "created_at": t.get("createdAt"),
-        "likes": t.get("likeCount"),
-        "rts": t.get("retweetCount"),
-        "replies": t.get("replyCount"),
+        "text": t.get("full_text" if SORSA_KEY else "text"),
+        "user": a.get("display_name" if SORSA_KEY else "name"),
+        "screen_name": a.get("username" if SORSA_KEY else "userName"),
+        "created_at": t.get("created_at" if SORSA_KEY else "createdAt"),
+        "likes": t.get("likes_count" if SORSA_KEY else "likeCount"),
+        "rts": t.get("retweet_count" if SORSA_KEY else "retweetCount"),
+        "replies": t.get("reply_count" if SORSA_KEY else "replyCount"),
         "url": t.get("url") or f"https://x.com/i/status/{t.get('id')}",
     }
 
@@ -58,30 +64,30 @@ def _tweet_id(url_or_id: str) -> str:
 
 
 def cmd_search(args):
-    d = _get("/twitter/tweet/advanced_search",
-             {"query": args.keyword, "queryType": "Latest"})
+    d = _fetch("/twitter/tweet/advanced_search", {"query": args.keyword, "queryType": "Latest"},
+               "search-tweets", {"query": args.keyword, "order": "latest"})
     tweets = d.get("tweets") or []
     out = [_norm(t) for t in tweets[: args.limit]]
-    print(json.dumps({"provider": "twitterapi.io", "tweets": out},
+    print(json.dumps({"provider": PROVIDER, "tweets": out},
                      ensure_ascii=False, indent=2))
 
 
 def cmd_tweet(args):
     tid = _tweet_id(args.id)
-    d = _get("/twitter/tweets", {"tweet_ids": tid})
-    tweets = d.get("tweets") or []
+    d = _fetch("/twitter/tweets", {"tweet_ids": tid}, "tweet-info", {"tweet_link": tid})
+    tweets = [d] if SORSA_KEY and d.get("id") else d.get("tweets") or []
     if not tweets:
         raise SystemExit("tweet not found")
-    print(json.dumps({"provider": "twitterapi.io", "tweet": _norm(tweets[0])},
+    print(json.dumps({"provider": PROVIDER, "tweet": _norm(tweets[0])},
                      ensure_ascii=False, indent=2))
 
 
 def cmd_replies(args):
     tid = _tweet_id(args.id)
-    d = _get("/twitter/tweet/replies/v2", {"tweetId": tid})
+    d = _fetch("/twitter/tweet/replies/v2", {"tweetId": tid}, "comments", {"tweet_link": tid})
     tweets = d.get("tweets") or []
     out = [_norm(t) for t in tweets[: args.limit]]
-    print(json.dumps({"provider": "twitterapi.io", "tweets": out},
+    print(json.dumps({"provider": PROVIDER, "tweets": out},
                      ensure_ascii=False, indent=2))
 
 
