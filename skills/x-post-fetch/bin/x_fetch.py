@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""X 帖子获取：TwitterAPI.io 通道最小客户端（搜索 / 单帖 / 评论）。
+"""X 帖子获取：TikHub 通道最小客户端（搜索 / 单帖 / 评论）。
 
-Auth: export TWITTERAPI_IO_KEY="your-key"
-Docs: https://twitterapi.io
+TwitterAPI.io 已于 2026-12-19 停服，本客户端改走 TikHub。
+Auth: export TIKHUB_API_KEY="your-key"
+Docs: https://api.tikhub.io
 """
 from __future__ import annotations
 
@@ -14,20 +15,22 @@ import urllib.parse
 import urllib.request
 import urllib.error
 
-BASE = "https://api.twitterapi.io"
+BASE = "https://api.tikhub.io"
 
 
 def _key() -> str:
-    k = os.environ.get("TWITTERAPI_IO_KEY", "").strip()
+    k = os.environ.get("TIKHUB_API_KEY", "").strip()
     if not k:
-        raise SystemExit("TWITTERAPI_IO_KEY is not set.")
+        raise SystemExit("TIKHUB_API_KEY is not set.")
     return k
 
 
 def _get(path: str, params: dict) -> dict:
     url = f"{BASE}{path}?{urllib.parse.urlencode(params)}"
     req = urllib.request.Request(url, method="GET")
-    req.add_header("X-API-Key", _key())
+    req.add_header("Authorization", "Bearer " + _key())
+    req.add_header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                   "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36")
     req.add_header("Accept", "application/json")
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
@@ -39,16 +42,19 @@ def _get(path: str, params: dict) -> dict:
 
 def _norm(t: dict) -> dict:
     a = t.get("author") or {}
+    tid = t.get("tweet_id") or t.get("id")
+    screen = t.get("screen_name") or a.get("screen_name")
     return {
-        "id": str(t.get("id")),
+        "id": str(tid) if tid else None,
         "text": t.get("text"),
         "user": a.get("name"),
-        "screen_name": a.get("userName"),
-        "created_at": t.get("createdAt"),
-        "likes": t.get("likeCount"),
-        "rts": t.get("retweetCount"),
-        "replies": t.get("replyCount"),
-        "url": t.get("url") or f"https://x.com/i/status/{t.get('id')}",
+        "screen_name": screen,
+        "created_at": t.get("created_at"),
+        "likes": t.get("likes", t.get("favorites")),
+        "rts": t.get("retweets"),
+        "replies": t.get("replies"),
+        "url": f"https://x.com/{screen}/status/{tid}" if screen and tid
+               else (f"https://x.com/i/status/{tid}" if tid else None),
     }
 
 
@@ -58,30 +64,32 @@ def _tweet_id(url_or_id: str) -> str:
 
 
 def cmd_search(args):
-    d = _get("/twitter/tweet/advanced_search",
-             {"query": args.keyword, "queryType": "Latest"})
-    tweets = d.get("tweets") or []
+    d = _get("/api/v1/twitter/web/fetch_search_timeline",
+             {"keyword": args.keyword, "search_type": "Latest"})
+    timeline = (d.get("data") or {}).get("timeline") or []
+    tweets = [t for t in timeline if t.get("type") == "tweet"]
     out = [_norm(t) for t in tweets[: args.limit]]
-    print(json.dumps({"provider": "twitterapi.io", "tweets": out},
+    print(json.dumps({"provider": "tikhub", "tweets": out},
                      ensure_ascii=False, indent=2))
 
 
 def cmd_tweet(args):
     tid = _tweet_id(args.id)
-    d = _get("/twitter/tweets", {"tweet_ids": tid})
-    tweets = d.get("tweets") or []
-    if not tweets:
+    d = _get("/api/v1/twitter/web/fetch_tweet_detail", {"tweet_id": tid})
+    data = d.get("data") or {}
+    if not data:
         raise SystemExit("tweet not found")
-    print(json.dumps({"provider": "twitterapi.io", "tweet": _norm(tweets[0])},
+    data.setdefault("id", tid)
+    print(json.dumps({"provider": "tikhub", "tweet": _norm(data)},
                      ensure_ascii=False, indent=2))
 
 
 def cmd_replies(args):
     tid = _tweet_id(args.id)
-    d = _get("/twitter/tweet/replies/v2", {"tweetId": tid})
-    tweets = d.get("tweets") or []
-    out = [_norm(t) for t in tweets[: args.limit]]
-    print(json.dumps({"provider": "twitterapi.io", "tweets": out},
+    d = _get("/api/v1/twitter/web/fetch_post_comments", {"tweet_id": tid})
+    thread = (d.get("data") or {}).get("thread") or []
+    out = [_norm(t) for t in thread[: args.limit]]
+    print(json.dumps({"provider": "tikhub", "tweets": out},
                      ensure_ascii=False, indent=2))
 
 
